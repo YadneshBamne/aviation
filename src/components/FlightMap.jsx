@@ -9,9 +9,10 @@ const FlightMap = ({ flights }) => {
   const mapContainer = useRef(null)
   const map = useRef(null)
   const markersRef = useRef({})
-  const previousPositions = useRef({}) // Store previous positions for heading calculation
+  const flightPathsRef = useRef({}) // Track flight paths
   const [mapStyle, setMapStyle] = useState('dark')
   const [mapLoaded, setMapLoaded] = useState(false)
+  const [selectedFlight, setSelectedFlight] = useState(null)
 
   const mapStyles = {
     satellite: 'mapbox://styles/mapbox/satellite-v9',
@@ -31,45 +32,30 @@ const FlightMap = ({ flights }) => {
     }
   }
 
-  // Calculate bearing/heading between two coordinates
-  const calculateBearing = (lat1, lon1, lat2, lon2) => {
-    const toRadians = (deg) => deg * (Math.PI / 180)
-    const toDegrees = (rad) => rad * (180 / Math.PI)
+  // Determine plane size based on aircraft type
+  const getPlaneSize = (flight) => {
+    // You can expand this based on actual aircraft types in your data
+    const altitude = flight.altitude || 0
+    const velocity = flight.velocity || 0
     
-    const φ1 = toRadians(lat1)
-    const φ2 = toRadians(lat2)
-    const Δλ = toRadians(lon2 - lon1)
-    
-    const y = Math.sin(Δλ) * Math.cos(φ2)
-    const x = Math.cos(φ1) * Math.sin(φ2) - Math.sin(φ1) * Math.cos(φ2) * Math.cos(Δλ)
-    const θ = Math.atan2(y, x)
-    
-    const bearing = (toDegrees(θ) + 360) % 360
-    return bearing
+    // Larger planes typically fly higher and faster
+    if (altitude > 10000 || velocity > 250) return 45 // Large aircraft
+    if (altitude > 5000 || velocity > 150) return 35  // Medium aircraft  
+    return 28 // Small aircraft
   }
 
-  // Create plane icon SVG
-  const createPlaneIcon = (rotation = 0, isGrounded = false) => {
-    const color = isGrounded ? '#ef4444' : '#3b82f6'
-    const size = 32
+  // Create plane icon using inline SVG airplane shape
+  const createPlaneIcon = (rotation = 0, isGrounded = false, size = 35) => {
+    const color = isGrounded ? '#ef4444' : '#fbbf24' // Yellow for airborne, red for grounded
     
     const svg = `
-      <svg width="${size}" height="${size}" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-        <g transform="rotate(${rotation} 12 12)">
-          <!-- Airplane body -->
-          <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" 
+      <svg width="${size}" height="${size}" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+        <g transform="rotate(${rotation} 24 24)">
+          <path d="M24 2 L26 18 L38 18 L40 22 L26 22 L26 36 L32 40 L32 42 L24 40 L16 42 L16 40 L22 36 L22 22 L8 22 L10 18 L22 18 L24 2 Z" 
                 fill="${color}" 
-                stroke="#ffffff" 
-                stroke-width="0.8"
-                stroke-linejoin="round"
+                stroke="#1e293b" 
+                stroke-width="1.5"
                 opacity="0.95"/>
-          <!-- Dotted line trail -->
-          <line x1="12" y1="12" x2="12" y2="24" 
-                stroke="${color}" 
-                stroke-width="2" 
-                stroke-dasharray="2,3" 
-                opacity="0.4"
-                stroke-linecap="round"/>
         </g>
       </svg>
     `
@@ -79,6 +65,10 @@ const FlightMap = ({ flights }) => {
     el.style.width = `${size}px`
     el.style.height = `${size}px`
     el.style.cursor = 'pointer'
+    el.style.display = 'flex'
+    el.style.alignItems = 'center'
+    el.style.justifyContent = 'center'
+    
     return el
   }
 
@@ -187,7 +177,7 @@ const FlightMap = ({ flights }) => {
     }
   }, [])
 
-  // Update flight markers
+  // Update flight markers and paths
   useEffect(() => {
     if (!mapLoaded || !map.current) return
 
@@ -202,140 +192,332 @@ const FlightMap = ({ flights }) => {
     // Remove markers for flights no longer in data
     Object.keys(markersRef.current).forEach(key => {
       if (!airborneFlights.find(f => `${f.icao24}-${f.callsign}` === key)) {
-        markersRef.current[key].remove()
+        markersRef.current[key].marker.remove()
         delete markersRef.current[key]
-        delete previousPositions.current[key] // Clean up position history
+        
+        // Remove path from map
+        if (map.current.getLayer(`path-${key}`)) {
+          map.current.removeLayer(`path-${key}`)
+          map.current.removeSource(`path-${key}`)
+        }
+        delete flightPathsRef.current[key]
       }
     })
 
     // Add or update markers
     airborneFlights.forEach(flight => {
       const key = `${flight.icao24}-${flight.callsign || 'unknown'}`
-      
-      // Calculate heading from previous position
-      let heading = 0
-      const prevPos = previousPositions.current[key]
-      if (prevPos && (prevPos.lat !== flight.latitude || prevPos.lon !== flight.longitude)) {
-        heading = calculateBearing(prevPos.lat, prevPos.lon, flight.latitude, flight.longitude)
-      }
-      
-      // Store current position for next update
-      previousPositions.current[key] = {
-        lat: flight.latitude,
-        lon: flight.longitude
-      }
+      const currentPosition = [flight.longitude, flight.latitude]
       
       if (markersRef.current[key]) {
-        // Update existing marker position and rotation
-        markersRef.current[key].setLngLat([flight.longitude, flight.latitude])
+        // Update existing marker position
+        markersRef.current[key].marker.setLngLat(currentPosition)
         
-        // Update icon rotation if heading changed
-        const newIcon = createPlaneIcon(heading, flight.on_ground)
-        markersRef.current[key].getElement().replaceWith(newIcon)
+        // Update flight path
+        if (!flightPathsRef.current[key]) {
+          flightPathsRef.current[key] = []
+        }
+        flightPathsRef.current[key].push(currentPosition)
+        
+        // Update path line on map
+        if (map.current.getSource(`path-${key}`)) {
+          map.current.getSource(`path-${key}`).setData({
+            type: 'Feature',
+            properties: {},
+            geometry: {
+              type: 'LineString',
+              coordinates: flightPathsRef.current[key]
+            }
+          })
+        }
       } else {
-        // Create new marker
-        const el = createPlaneIcon(heading, flight.on_ground)
+        // Create new marker with random rotation and varying size
+        const randomRotation = Math.floor(Math.random() * 360)
+        const planeSize = getPlaneSize(flight)
+        const el = createPlaneIcon(randomRotation, flight.on_ground, planeSize)
         
-        const popup = new mapboxgl.Popup({
-          offset: 15,
-          closeButton: true,
-          closeOnClick: false,
-          maxWidth: '320px',
-          className: 'flight-popup'
-        }).setHTML(`
-          <div style="background: #0f172a; color: white; padding: 16px; border-radius: 12px; min-width: 280px; font-family: system-ui, -apple-system, sans-serif;">
-            <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.1);">
-              <div style="background: linear-gradient(135deg, #3b82f6, #2563eb); padding: 10px; border-radius: 10px; display: flex;">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="white" stroke="white" stroke-width="0.5">
-                  <path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/>
-                </svg>
-              </div>
-              <div>
-                <div style="font-size: 18px; font-weight: 700; color: #f1f5f9; margin-bottom: 2px;">
-                  ${flight.callsign?.trim() || 'Unknown'}
-                </div>
-                <div style="font-size: 11px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px;">
-                  ${flight.icao24}
-                </div>
-              </div>
-            </div>
-
-            <div style="display: grid; gap: 10px;">
-              ${[
-                { 
-                  icon: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>', 
-                  label: 'Origin', 
-                  value: flight.origin_country || 'Unknown' 
-                },
-                { 
-                  icon: '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>', 
-                  label: 'Altitude', 
-                  value: flight.altitude 
-                    ? `${Math.round(flight.altitude).toLocaleString()} m (${Math.round(flight.altitude * 3.28084).toLocaleString()} ft)`
-                    : 'N/A' 
-                },
-                { 
-                  icon: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>', 
-                  label: 'Velocity', 
-                  value: flight.velocity 
-                    ? `${Math.round(flight.velocity)} m/s (${Math.round(flight.velocity * 3.6)} km/h)`
-                    : 'N/A' 
-                },
-                { 
-                  icon: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>', 
-                  label: 'Position', 
-                  value: `${flight.latitude.toFixed(4)}°, ${flight.longitude.toFixed(4)}°` 
-                }
-              ].map(item => `
-                <div style="display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.03); padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.06);">
-                  <div style="flex-shrink: 0; opacity: 0.5;">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                      ${item.icon}
-                    </svg>
-                  </div>
-                  <div style="flex: 1; min-width: 0;">
-                    <div style="font-size: 10px; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 3px;">
-                      ${item.label}
-                    </div>
-                    <div style="font-size: 13px; font-weight: 500; color: #e2e8f0;">
-                      ${item.value}
-                    </div>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-
-            <div style="margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: space-between;">
-              <div style="font-size: 10px; color: #64748b;">
-                Last update: ${new Date(flight.snapshot_time).toLocaleTimeString()}
-              </div>
-              <div style="background: ${flight.on_ground ? 'rgba(239,68,68,0.2)' : 'rgba(34,197,94,0.2)'}; color: ${flight.on_ground ? '#fca5a5' : '#86efac'}; padding: 4px 8px; border-radius: 6px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">
-                ${flight.on_ground ? '🛬 Ground' : '✈️ Airborne'}
-              </div>
-            </div>
-          </div>
-        `)
+        // Add click handler
+        el.addEventListener('click', () => {
+          setSelectedFlight(flight)
+        })
 
         const marker = new mapboxgl.Marker({
           element: el,
-          anchor: 'center'
+          anchor: 'center',
+          pitchAlignment: 'viewport', // Keep icon constant size on zoom
+          rotationAlignment: 'viewport' // Keep rotation fixed
         })
-          .setLngLat([flight.longitude, flight.latitude])
-          .setPopup(popup)
+          .setLngLat(currentPosition)
           .addTo(map.current)
 
-        markersRef.current[key] = marker
+        markersRef.current[key] = { 
+          marker,
+          rotation: randomRotation,
+          size: planeSize
+        }
+        
+        // Initialize flight path
+        flightPathsRef.current[key] = [currentPosition]
+        
+        // Add path line to map
+        if (!map.current.getSource(`path-${key}`)) {
+          map.current.addSource(`path-${key}`, {
+            type: 'geojson',
+            data: {
+              type: 'Feature',
+              properties: {},
+              geometry: {
+                type: 'LineString',
+                coordinates: flightPathsRef.current[key]
+              }
+            }
+          })
+          
+          map.current.addLayer({
+            id: `path-${key}`,
+            type: 'line',
+            source: `path-${key}`,
+            layout: {
+              'line-join': 'round',
+              'line-cap': 'round'
+            },
+            paint: {
+              'line-color': '#3b82f6',
+              'line-width': 2,
+              'line-opacity': 0.6,
+              'line-dasharray': [2, 2]
+            }
+          })
+        }
       }
     })
   }, [flights, mapLoaded])
 
   return (
     <div style={{ position: 'relative', width: '100%', height: '100vh', overflow: 'hidden' }}>
+      {/* Left Side Panel - Flight Details */}
+      {selectedFlight && (
+        <div style={{
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          zIndex: 2,
+          width: '380px',
+          height: '100vh',
+          background: 'rgba(15, 23, 42, 0.98)',
+          backdropFilter: 'blur(20px)',
+          borderRight: '1px solid rgba(255, 255, 255, 0.1)',
+          boxShadow: '4px 0 24px rgba(0, 0, 0, 0.5)',
+          overflowY: 'auto',
+          fontFamily: 'system-ui, -apple-system, sans-serif'
+        }}>
+          {/* Close Button */}
+          <button 
+            onClick={() => setSelectedFlight(null)}
+            style={{
+              position: 'absolute',
+              top: '20px',
+              right: '20px',
+              background: 'rgba(255, 255, 255, 0.1)',
+              border: 'none',
+              color: '#94a3b8',
+              fontSize: '24px',
+              width: '36px',
+              height: '36px',
+              borderRadius: '8px',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              transition: 'all 0.2s'
+            }}
+            onMouseOver={(e) => {
+              e.currentTarget.style.background = 'rgba(255, 255, 255, 0.2)'
+              e.currentTarget.style.color = '#f1f5f9'
+            }}
+            onMouseOut={(e) => {
+              e.currentTarget.style.background = 'rgba(255, 255, 255, 0.1)'
+              e.currentTarget.style.color = '#94a3b8'
+            }}
+          >
+            ×
+          </button>
+
+          {/* Flight Header */}
+          <div style={{ padding: '24px 24px 20px 24px' }}>
+            <div style={{
+              background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
+              padding: '20px',
+              borderRadius: '16px',
+              marginBottom: '20px'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '16px' }}>
+                <div style={{
+                  background: 'rgba(255, 255, 255, 0.2)',
+                  padding: '12px',
+                  borderRadius: '12px',
+                  display: 'flex'
+                }}>
+                  <Plane size={28} color="white" />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ 
+                    fontSize: '24px', 
+                    fontWeight: '700', 
+                    color: 'white',
+                    marginBottom: '4px'
+                  }}>
+                    {selectedFlight.callsign?.trim() || 'Unknown Flight'}
+                  </div>
+                  <div style={{ 
+                    fontSize: '13px', 
+                    fontWeight: '600', 
+                    color: 'rgba(255, 255, 255, 0.8)',
+                    textTransform: 'uppercase',
+                    letterSpacing: '1px'
+                  }}>
+                    {selectedFlight.icao24}
+                  </div>
+                </div>
+              </div>
+              
+              <div style={{
+                background: selectedFlight.on_ground ? 'rgba(239,68,68,0.3)' : 'rgba(34,197,94,0.3)',
+                color: 'white',
+                padding: '10px 16px',
+                borderRadius: '10px',
+                fontSize: '13px',
+                fontWeight: '700',
+                textTransform: 'uppercase',
+                letterSpacing: '1px',
+                textAlign: 'center'
+              }}>
+                {selectedFlight.on_ground ? '🛬 On Ground' : '✈️ Airborne'}
+              </div>
+            </div>
+
+            {/* Flight Details Grid */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {[
+                {
+                  icon: <Globe size={20} />,
+                  label: 'Origin Country',
+                  value: selectedFlight.origin_country || 'Unknown'
+                },
+                {
+                  icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>
+                  </svg>,
+                  label: 'Altitude',
+                  value: selectedFlight.altitude 
+                    ? `${Math.round(selectedFlight.altitude).toLocaleString()} m`
+                    : 'N/A',
+                  subvalue: selectedFlight.altitude 
+                    ? `${Math.round(selectedFlight.altitude * 3.28084).toLocaleString()} ft`
+                    : ''
+                },
+                {
+                  icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+                  </svg>,
+                  label: 'Velocity',
+                  value: selectedFlight.velocity 
+                    ? `${Math.round(selectedFlight.velocity)} m/s`
+                    : 'N/A',
+                  subvalue: selectedFlight.velocity 
+                    ? `${Math.round(selectedFlight.velocity * 3.6)} km/h`
+                    : ''
+                },
+                {
+                  icon: <MapIcon size={20} />,
+                  label: 'Position',
+                  value: `${selectedFlight.latitude.toFixed(4)}° N`,
+                  subvalue: `${selectedFlight.longitude.toFixed(4)}° E`
+                },
+                {
+                  icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                  </svg>,
+                  label: 'Last Update',
+                  value: new Date(selectedFlight.snapshot_time).toLocaleTimeString(),
+                  subvalue: new Date(selectedFlight.snapshot_time).toLocaleDateString()
+                }
+              ].map((item, i) => (
+                <div 
+                  key={i}
+                  style={{
+                    background: 'rgba(255, 255, 255, 0.05)',
+                    padding: '16px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(255, 255, 255, 0.1)'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
+                    <div style={{ color: '#3b82f6' }}>
+                      {item.icon}
+                    </div>
+                    <div style={{
+                      fontSize: '11px',
+                      fontWeight: '600',
+                      color: '#64748b',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.5px'
+                    }}>
+                      {item.label}
+                    </div>
+                  </div>
+                  <div style={{
+                    fontSize: '18px',
+                    fontWeight: '600',
+                    color: '#f1f5f9',
+                    marginLeft: '32px'
+                  }}>
+                    {item.value}
+                  </div>
+                  {item.subvalue && (
+                    <div style={{
+                      fontSize: '14px',
+                      fontWeight: '500',
+                      color: '#94a3b8',
+                      marginLeft: '32px',
+                      marginTop: '4px'
+                    }}>
+                      {item.subvalue}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* Flight Path Info */}
+            <div style={{
+              marginTop: '20px',
+              padding: '16px',
+              background: 'rgba(59, 130, 246, 0.1)',
+              border: '1px solid rgba(59, 130, 246, 0.3)',
+              borderRadius: '12px'
+            }}>
+              <div style={{ 
+                fontSize: '12px', 
+                fontWeight: '600', 
+                color: '#93c5fd',
+                marginBottom: '8px'
+              }}>
+                📍 Flight Path
+              </div>
+              <div style={{ fontSize: '13px', color: '#bfdbfe', lineHeight: '1.6' }}>
+                Tracking live flight path with {flightPathsRef.current[`${selectedFlight.icao24}-${selectedFlight.callsign || 'unknown'}`]?.length || 0} position updates
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Stats Overlay */}
       <div style={{
         position: 'absolute',
         top: '20px',
-        left: '20px',
+        left: selectedFlight ? '400px' : '20px',
         zIndex: 1,
         background: 'rgba(15, 23, 42, 0.95)',
         backdropFilter: 'blur(20px)',
@@ -343,7 +525,8 @@ const FlightMap = ({ flights }) => {
         borderRadius: '16px',
         boxShadow: '0 8px 32px rgba(0, 0, 0, 0.8)',
         border: '1px solid rgba(255, 255, 255, 0.1)',
-        maxWidth: '280px'
+        maxWidth: '280px',
+        transition: 'left 0.3s ease'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
           <div style={{
@@ -423,7 +606,7 @@ const FlightMap = ({ flights }) => {
           textAlign: 'center',
           lineHeight: '1.4'
         }}>
-          Click on any plane marker for details
+          Click on any plane to view details
         </div>
       </div>
 
@@ -435,31 +618,6 @@ const FlightMap = ({ flights }) => {
         width: '100%', 
         height: '100%' 
       }} />
-
-      {/* Custom popup styles */}
-      <style>{`
-        .flight-popup .mapboxgl-popup-content {
-          padding: 0 !important;
-          background: transparent !important;
-          box-shadow: 0 24px 60px rgba(0,0,0,0.9) !important;
-          border-radius: 12px !important;
-        }
-        .flight-popup .mapboxgl-popup-tip {
-          border-top-color: #0f172a !important;
-        }
-        .flight-popup .mapboxgl-popup-close-button {
-          color: #94a3b8;
-          font-size: 20px;
-          padding: 8px 12px;
-          right: 4px;
-          top: 4px;
-        }
-        .flight-popup .mapboxgl-popup-close-button:hover {
-          color: #f1f5f9;
-          background: rgba(255,255,255,0.1);
-          border-radius: 6px;
-        }
-      `}</style>
     </div>
   )
 }
