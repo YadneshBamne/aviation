@@ -1,47 +1,101 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { Calendar, X } from 'lucide-react'
 
 const DateRangeFilter = ({ startDate, endDate, onStartDateChange, onEndDateChange, onClear }) => {
   return (
-    <div className='bg-gray-900 border border-gray-800 rounded-lg p-4 mb-6'>
-      <div className='flex items-center justify-between mb-4'>
-        <div className='flex items-center gap-2'>
-          <Calendar className='w-5 h-5 text-blue-400' />
-          <h3 className='text-white font-semibold'>Date Range Filter</h3>
+    <div style={{
+      background: '#111111',
+      border: '1px solid rgba(255,255,255,0.07)',
+      borderRadius: '12px',
+      padding: '20px',
+      marginBottom: '16px',
+      boxShadow: '0 4px 24px rgba(0,0,0,0.4)',
+    }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{
+            padding: '6px',
+            borderRadius: '8px',
+            background: 'rgba(59,130,246,0.15)',
+            border: '1px solid rgba(59,130,246,0.3)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}>
+            <Calendar size={14} color="#3b82f6" />
+          </div>
+          <h3 style={{ margin: 0, fontSize: '14px', fontWeight: '600', color: '#e5e5e5' }}>Date Range Filter</h3>
         </div>
         {(startDate || endDate) && (
           <button
             onClick={onClear}
-            className='text-gray-400 hover:text-white flex items-center gap-1 text-sm'
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              padding: '4px 10px',
+              borderRadius: '6px',
+              border: '1px solid rgba(255,255,255,0.08)',
+              background: 'rgba(255,255,255,0.04)',
+              color: 'rgba(255,255,255,0.5)',
+              fontSize: '12px',
+              fontWeight: '500',
+              cursor: 'pointer',
+              transition: 'all 0.15s',
+            }}
+            onMouseOver={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.08)'; e.currentTarget.style.color = '#e5e5e5' }}
+            onMouseOut={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.04)'; e.currentTarget.style.color = 'rgba(255,255,255,0.5)' }}
           >
-            <X className='w-4 h-4' />
+            <X size={14} />
             Clear
           </button>
         )}
       </div>
       
-      <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
+      <div className='grid grid-cols-1 md:grid-cols-2 gap-3'>
         <div>
-          <label className='text-gray-400 text-sm mb-2 block'>Start Date</label>
+          <label style={{ color: 'rgba(255,255,255,0.3)', fontSize: '11px', fontWeight: '600', letterSpacing: '0.06em', textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>
+            Start Date
+          </label>
           <input
             type='datetime-local'
             value={startDate}
             onChange={(e) => onStartDateChange(e.target.value)}
-            className='w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500'
+            style={{
+              width: '100%',
+              background: 'rgba(255,255,255,0.03)',
+              border: '1px solid rgba(255,255,255,0.08)',
+              borderRadius: '8px',
+              padding: '8px 12px',
+              color: '#e5e5e5',
+              fontSize: '13px',
+              outline: 'none',
+            }}
           />
         </div>
         <div>
-          <label className='text-gray-400 text-sm mb-2 block'>End Date</label>
+          <label style={{ color: 'rgba(255,255,255,0.3)', fontSize: '11px', fontWeight: '600', letterSpacing: '0.06em', textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>
+            End Date
+          </label>
           <input
             type='datetime-local'
             value={endDate}
             onChange={(e) => onEndDateChange(e.target.value)}
-            className='w-full bg-gray-800 border border-gray-700 rounded px-3 py-2 text-white focus:outline-none focus:border-blue-500'
+            style={{
+              width: '100%',
+              background: 'rgba(255,255,255,0.03)',
+              border: '1px solid rgba(255,255,255,0.08)',
+              borderRadius: '8px',
+              padding: '8px 12px',
+              color: '#e5e5e5',
+              fontSize: '13px',
+              outline: 'none',
+            }}
           />
         </div>
       </div>
 
-      <div className='mt-3 flex gap-2'>
+      <div style={{ marginTop: '12px', display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
         <button
           onClick={() => {
             const now = new Date()
@@ -49,7 +103,19 @@ const DateRangeFilter = ({ startDate, endDate, onStartDateChange, onEndDateChang
             onStartDateChange(lastHour.toISOString().slice(0, 16))
             onEndDateChange(now.toISOString().slice(0, 16))
           }}
-          className='px-3 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs rounded'
+          style={{
+            padding: '6px 12px',
+            background: 'rgba(255,255,255,0.04)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            borderRadius: '6px',
+            color: 'rgba(255,255,255,0.5)',
+            fontSize: '11px',
+            fontWeight: '500',
+            cursor: 'pointer',
+            transition: 'all 0.15s',
+          }}
+          onMouseOver={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.08)'; e.currentTarget.style.color = '#e5e5e5' }}
+          onMouseOut={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.04)'; e.currentTarget.style.color = 'rgba(255,255,255,0.5)' }}
         >
           Last Hour
         </button>
@@ -60,7 +126,19 @@ const DateRangeFilter = ({ startDate, endDate, onStartDateChange, onEndDateChang
             onStartDateChange(last24h.toISOString().slice(0, 16))
             onEndDateChange(now.toISOString().slice(0, 16))
           }}
-          className='px-3 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs rounded'
+          style={{
+            padding: '6px 12px',
+            background: 'rgba(255,255,255,0.04)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            borderRadius: '6px',
+            color: 'rgba(255,255,255,0.5)',
+            fontSize: '11px',
+            fontWeight: '500',
+            cursor: 'pointer',
+            transition: 'all 0.15s',
+          }}
+          onMouseOver={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.08)'; e.currentTarget.style.color = '#e5e5e5' }}
+          onMouseOut={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.04)'; e.currentTarget.style.color = 'rgba(255,255,255,0.5)' }}
         >
           Last 24 Hours
         </button>
@@ -71,7 +149,19 @@ const DateRangeFilter = ({ startDate, endDate, onStartDateChange, onEndDateChang
             onStartDateChange(last7d.toISOString().slice(0, 16))
             onEndDateChange(now.toISOString().slice(0, 16))
           }}
-          className='px-3 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs rounded'
+          style={{
+            padding: '6px 12px',
+            background: 'rgba(255,255,255,0.04)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            borderRadius: '6px',
+            color: 'rgba(255,255,255,0.5)',
+            fontSize: '11px',
+            fontWeight: '500',
+            cursor: 'pointer',
+            transition: 'all 0.15s',
+          }}
+          onMouseOver={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.08)'; e.currentTarget.style.color = '#e5e5e5' }}
+          onMouseOut={e => { e.currentTarget.style.background = 'rgba(255,255,255,0.04)'; e.currentTarget.style.color = 'rgba(255,255,255,0.5)' }}
         >
           Last 7 Days
         </button>

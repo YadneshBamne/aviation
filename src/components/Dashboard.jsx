@@ -1,13 +1,12 @@
 import React, { useState } from 'react'
 import DashboardStats from './DashboardStats'
-import AirlineCharts from './AirlineCharts'
+import FlightInsights from './FlightInsights'
 import GeographicCharts from './GeographicCharts'
-import FlightTimeline from './FlightTimeline'
 import FlightTable from './FlightTable'
 import DateRangeFilter from './DateRangeFilter'
 import Pagination from './Pagination'
 import FlightMap from './FlightMap'
-import { BarChart3, Globe, Table as TableIcon, RefreshCw, Filter, Map } from 'lucide-react'
+import { Lightbulb, Globe, Table as TableIcon, RefreshCw, Filter, Map, BarChart3 } from 'lucide-react'
 
 const Dashboard = ({ 
   flights, 
@@ -23,7 +22,7 @@ const Dashboard = ({
   onEndDateChange,
   onClearFilters
 }) => {
-  const [activeView, setActiveView] = useState('analytics')
+  const [activeView, setActiveView] = useState('insights')
   const [showFilters, setShowFilters] = useState(false)
 
   const lastUpdate = flights.length > 0 
@@ -31,101 +30,186 @@ const Dashboard = ({
     : 'No data'
 
   return (
-    <div className='min-h-screen bg-linear-to-br from-gray-900 via-black to-gray-900'>
+    <div style={{ minHeight: '100vh', background: '#0a0a0a' }}>
       {/* Header */}
-      <div className='border-b border-gray-800 bg-black/50 backdrop-blur-sm sticky top-0 z-10'>
-        <div className='max-w-7xl mx-auto px-6 py-4'>
+      <div style={{
+        borderBottom: '1px solid rgba(255,255,255,0.07)',
+        background: '#111111',
+        boxShadow: '0 4px 24px rgba(0,0,0,0.4)',
+        position: 'sticky',
+        top: 0,
+        zIndex: 50,
+      }}>
+        <div className='max-w-7xl mx-auto px-4 py-2'>
           <div className='flex items-center justify-between'>
-            <div className='flex items-center gap-3'>
-              <div className='bg-blue-500 p-2 rounded-lg'>
-                <Globe className='w-6 h-6 text-white' />
+            <div className='flex items-center gap-2'>
+              <div style={{
+                background: 'rgba(59,130,246,0.15)',
+                border: '1px solid rgba(59,130,246,0.3)',
+                padding: '6px',
+                borderRadius: '8px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+                <Globe className='w-4 h-4' style={{ color: '#3b82f6' }} />
               </div>
               <div>
-                <h1 className='text-white text-2xl font-bold'>Aviation Dashboard</h1>
-                <p className='text-gray-400 text-sm'>Real-time flight tracking & analytics</p>
+                <h1 style={{ color: '#f1f1f1', fontSize: '16px', fontWeight: '700', margin: 0, letterSpacing: '-0.02em' }}>Aviation Dashboard</h1>
+                <p style={{ color: 'rgba(255,255,255,0.35)', fontSize: '11px', margin: 0 }}>Real-time tracking & insights</p>
               </div>
             </div>
             
-            <div className='flex items-center gap-4'>
-              <div className='text-right'>
-                <div className='text-gray-400 text-xs'>Total Flights</div>
-                <div className='text-white text-sm font-medium'>{totalCount.toLocaleString()}</div>
+            <div className='flex items-center gap-2'>
+              <div className='text-right hidden sm:block'>
+                <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: '10px', fontWeight: '600', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Total</div>
+                <div style={{ color: '#e5e5e5', fontSize: '13px', fontWeight: '600' }}>{totalCount.toLocaleString()}</div>
               </div>
-              <div className='text-right'>
-                <div className='text-gray-400 text-xs'>Last Updated</div>
-                <div className='text-white text-sm font-medium'>{lastUpdate}</div>
+              <div className='text-right hidden md:block'>
+                <div style={{ color: 'rgba(255,255,255,0.3)', fontSize: '10px', fontWeight: '600', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Updated</div>
+                <div style={{ color: '#e5e5e5', fontSize: '11px', fontWeight: '500' }}>{lastUpdate.split(',')[1] || lastUpdate}</div>
               </div>
               <button
                 onClick={() => setShowFilters(!showFilters)}
-                className={`px-4 py-2 rounded-lg flex items-center gap-2 transition-colors ${
-                  showFilters || startDate || endDate
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-gray-800 text-gray-300 hover:bg-gray-700'
-                }`}
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  border: showFilters || startDate || endDate ? '1px solid rgba(59,130,246,0.3)' : '1px solid rgba(255,255,255,0.08)',
+                  background: showFilters || startDate || endDate ? 'rgba(59,130,246,0.15)' : 'rgba(255,255,255,0.04)',
+                  color: showFilters || startDate || endDate ? '#3b82f6' : 'rgba(255,255,255,0.5)',
+                  fontSize: '12px',
+                  fontWeight: '600',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s',
+                }}
               >
-                <Filter className='w-4 h-4' />
-                Filters
+                <Filter className='w-3.5 h-3.5' />
+                <span className='hidden sm:inline'>Filters</span>
                 {(startDate || endDate) && (
-                  <span className='bg-blue-500 text-white text-xs px-1.5 py-0.5 rounded-full'>
-                    Active
+                  <span style={{
+                    background: '#3b82f6',
+                    color: 'white',
+                    fontSize: '9px',
+                    fontWeight: '700',
+                    padding: '2px 6px',
+                    borderRadius: '999px',
+                  }}>
+                    On
                   </span>
                 )}
               </button>
               <button
                 onClick={onRefresh}
                 disabled={loading}
-                className='bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 disabled:opacity-50 transition-colors'
+                style={{
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(59,130,246,0.3)',
+                  background: 'rgba(59,130,246,0.15)',
+                  color: '#3b82f6',
+                  fontSize: '12px',
+                  fontWeight: '600',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  cursor: loading ? 'not-allowed' : 'pointer',
+                  opacity: loading ? 0.5 : 1,
+                  transition: 'all 0.15s',
+                }}
               >
-                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-                Refresh
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                <span className='hidden sm:inline'>Refresh</span>
               </button>
             </div>
           </div>
 
           {/* View Tabs */}
-          <div className='flex gap-2 mt-4'>
+          <div className='flex gap-1.5 mt-2 overflow-x-auto pb-1'>
             <button
-              onClick={() => setActiveView('analytics')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
-                activeView === 'analytics'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-800 text-gray-400 hover:bg-gray-700'
-              }`}
+              onClick={() => setActiveView('insights')}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: activeView === 'insights' ? '1px solid rgba(251,191,36,0.3)' : '1px solid rgba(255,255,255,0.06)',
+                background: activeView === 'insights' ? 'rgba(251,191,36,0.15)' : 'rgba(255,255,255,0.03)',
+                color: activeView === 'insights' ? '#fbbf24' : 'rgba(255,255,255,0.5)',
+                fontSize: '12px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                transition: 'all 0.15s',
+                whiteSpace: 'nowrap',
+              }}
             >
-              <BarChart3 className='w-4 h-4' />
-              Analytics
+              <Lightbulb className='w-3.5 h-3.5' />
+              Insights
             </button>
             <button
               onClick={() => setActiveView('map')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
-                activeView === 'map'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-800 text-gray-400 hover:bg-gray-700'
-              }`}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: activeView === 'map' ? '1px solid rgba(59,130,246,0.3)' : '1px solid rgba(255,255,255,0.06)',
+                background: activeView === 'map' ? 'rgba(59,130,246,0.15)' : 'rgba(255,255,255,0.03)',
+                color: activeView === 'map' ? '#3b82f6' : 'rgba(255,255,255,0.5)',
+                fontSize: '12px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                transition: 'all 0.15s',
+                whiteSpace: 'nowrap',
+              }}
             >
-              <Map className='w-4 h-4' />
+              <Map className='w-3.5 h-3.5' />
               Live Map
             </button>
             <button
               onClick={() => setActiveView('geographic')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
-                activeView === 'geographic'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-800 text-gray-400 hover:bg-gray-700'
-              }`}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: activeView === 'geographic' ? '1px solid rgba(139,92,246,0.3)' : '1px solid rgba(255,255,255,0.06)',
+                background: activeView === 'geographic' ? 'rgba(139,92,246,0.15)' : 'rgba(255,255,255,0.03)',
+                color: activeView === 'geographic' ? '#8b5cf6' : 'rgba(255,255,255,0.5)',
+                fontSize: '12px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                transition: 'all 0.15s',
+                whiteSpace: 'nowrap',
+              }}
             >
-              <Globe className='w-4 h-4' />
+              <Globe className='w-3.5 h-3.5' />
               Geographic
             </button>
             <button
               onClick={() => setActiveView('table')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
-                activeView === 'table'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-800 text-gray-400 hover:bg-gray-700'
-              }`}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: activeView === 'table' ? '1px solid rgba(16,185,129,0.3)' : '1px solid rgba(255,255,255,0.06)',
+                background: activeView === 'table' ? 'rgba(16,185,129,0.15)' : 'rgba(255,255,255,0.03)',
+                color: activeView === 'table' ? '#10b981' : 'rgba(255,255,255,0.5)',
+                fontSize: '12px',
+                fontWeight: '600',
+                cursor: 'pointer',
+                transition: 'all 0.15s',
+                whiteSpace: 'nowrap',
+              }}
             >
-              <TableIcon className='w-4 h-4' />
+              <TableIcon className='w-3.5 h-3.5' />
               Data Table
             </button>
           </div>
@@ -133,7 +217,7 @@ const Dashboard = ({
       </div>
 
       {/* Main Content */}
-      <div className='max-w-7xl mx-auto px-6 py-8'>
+      <div className='max-w-7xl mx-auto px-4 py-6' style={{ paddingBottom: '64px' }}>
         {/* Date Range Filter */}
         {showFilters && (
           <DateRangeFilter
@@ -179,15 +263,9 @@ const Dashboard = ({
               </div>
             ) : (
               <>
-                {/* Stats - Always visible */}
-                <DashboardStats flights={flights} />
-
                 {/* Conditional Views */}
-                {activeView === 'analytics' && (
-                  <>
-                    <FlightTimeline flights={flights} />
-                    <AirlineCharts flights={flights} />
-                  </>
+                {activeView === 'insights' && (
+                  <FlightInsights flights={flights} />
                 )}
 
                 {activeView === 'geographic' && (
@@ -214,15 +292,19 @@ const Dashboard = ({
       </div>
 
       {/* Footer */}
-      <div className='border-t border-gray-800 bg-black/50 mt-12'>
-        <div className='max-w-7xl mx-auto px-6 py-6'>
-          <div className='text-center text-gray-500 text-sm'>
-            <p>Data powered by OpenSky Network & Supabase</p>
-            <p className='mt-1'>
-              Real-time updates via Airflow automation • {flights.length} flights on this page • {totalCount.toLocaleString()} total
+      <div style={{
+        borderTop: '1px solid rgba(255,255,255,0.07)',
+        background: '#111111',
+        marginTop: '48px',
+      }}>
+        <div className='max-w-7xl mx-auto px-4 py-4'>
+          <div style={{ textAlign: 'center', color: 'rgba(255,255,255,0.3)', fontSize: '12px' }}>
+            <p style={{ margin: 0 }}>Data powered by OpenSky Network & Supabase</p>
+            <p style={{ margin: '4px 0 0' }}>
+              Real-time updates via Airflow • {flights.length} flights on page • {totalCount.toLocaleString()} total
             </p>
             {(startDate || endDate) && (
-              <p className='mt-1 text-blue-400'>
+              <p style={{ margin: '4px 0 0', color: '#3b82f6' }}>
                 📅 Filtered by date range
               </p>
             )}
